@@ -6,8 +6,22 @@ import typer
 from rich.console import Console
 
 from cloudopt.collectors.aws import AWSCollector
+from cloudopt.engine import (
+    detect_cost_anomalies,
+    forecast_daily_cost,
+    generate_mock_metrics,
+    recommend_right_sizing,
+    score_spot_risk,
+)
 from cloudopt.models import CloudProvider
-from cloudopt.report import build_report, export_report_json, render_report_table
+from cloudopt.report import (
+    build_intelligence_report,
+    build_report,
+    export_intelligence_json,
+    export_report_json,
+    render_intelligence_report,
+    render_report_table,
+)
 
 app = typer.Typer(help="Self-hosted, in-VPC cloud cost optimizer.")
 console = Console()
@@ -35,9 +49,47 @@ def audit(
         export_report_json(report, output)
         console.print(f"JSON report written to {output}")
 
-@app.callback()
-def main() -> None:
-  """Self-hosted, in-VPC cloud cost optimizer."""
+
+@app.command()
+def analyze(
+    provider: str = typer.Option("aws", help="Cloud provider (currently aws)."),
+    region: str = typer.Option("us-east-1", help="AWS region to analyze."),
+    horizon_days: int = typer.Option(30, help="Number of future days to forecast."),
+    z_threshold: float = typer.Option(2.0, help="Positive spend spike z-score threshold."),
+    mock: bool = typer.Option(False, help="Use deterministic sample metrics."),
+    output: Path | None = typer.Option(None, help="Optional JSON report output path."),
+) -> None:
+    """Analyze cost metrics with the local intelligence engine."""
+    if provider != "aws":
+        console.print(
+            f"Error: provider '{provider}' is not supported yet; currently only 'aws' is available.",
+            style="bold red",
+        )
+        raise typer.Exit(code=1)
+    if not mock:
+        console.print(
+            "Live metric ingestion is coming in the next step. Run again with --mock to analyze sample metrics.",
+            style="yellow",
+        )
+        raise typer.Exit(code=1)
+
+    instance_metrics, daily_costs, date_labels, workloads = generate_mock_metrics()
+    right_sizing = recommend_right_sizing(instance_metrics)
+    forecast = forecast_daily_cost(daily_costs, horizon_days=horizon_days)
+    anomalies = detect_cost_anomalies(daily_costs, date_labels, z_threshold=z_threshold)
+    spot_risk = score_spot_risk(workloads)
+    report = build_intelligence_report(
+        provider=CloudProvider.AWS,
+        region=region,
+        right_sizing=right_sizing,
+        forecast=forecast,
+        anomalies=anomalies,
+        spot_risk=spot_risk,
+    )
+    render_intelligence_report(report, console)
+    if output is not None:
+        export_intelligence_json(report, output)
+        console.print(f"JSON intelligence report written to {output}")
   
 if __name__ == "__main__":
     app()
