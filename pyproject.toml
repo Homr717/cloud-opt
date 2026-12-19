@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cloudopt"
+version = "0.1.0"
+description = "A self-hosted, read-only cloud cost optimizer."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "boto3",
+    "pydantic>=2.0",
+    "typer",
+    "rich",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+cloudopt = "cloudopt.cli:app"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+packages = ["cloudopt", "cloudopt.collectors"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
