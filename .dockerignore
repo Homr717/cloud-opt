@@ -1,0 +1,9 @@
+.git
+.pytest_cache
+__pycache__
+**/__pycache__
+*.py[cod]
+*.egg-info
+tests
+sample_report.json
+sample_intel.json

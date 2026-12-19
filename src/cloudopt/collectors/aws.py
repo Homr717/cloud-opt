@@ -1,11 +1,14 @@
 """Read-only AWS cost waste checks."""
 
+import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import boto3
+from botocore.exceptions import ClientError
 
 from cloudopt.collectors.base import BaseCollector
+from cloudopt.engine.mock_data import generate_mock_metrics
 from cloudopt.models import CloudProvider, ResourceFinding, Severity, WasteCategory
 
 _HOURLY_INSTANCE_COST_USD: dict[str, float] = {
@@ -14,6 +17,7 @@ _HOURLY_INSTANCE_COST_USD: dict[str, float] = {
     "c5.xlarge": 0.17,
 }
 _DEFAULT_HOURLY_INSTANCE_COST_USD = 0.10
+logger = logging.getLogger(__name__)
 
 
 def generate_mock_aws_findings(region: str = "us-east-1") -> list[ResourceFinding]:
@@ -73,6 +77,89 @@ class AWSCollector(BaseCollector):
         findings.extend(self._collect_idle_instances())
         findings.extend(self._collect_unassociated_addresses())
         return findings
+
+    def collect_metrics(
+        self,
+    ) -> tuple[list[dict[str, float | str]], list[float], list[str], list[dict[str, float | str | bool]]]:
+        """Collect CPU, daily spend, and workload inputs for cost analysis."""
+        if self.mock:
+            return generate_mock_metrics()
+
+        instance_metrics: list[dict[str, float | str]] = []
+        now = datetime.now(timezone.utc)
+        response = self._ec2.describe_instances(
+            Filters=[{"Name": "instance-state-name", "Values": ["running"]}]
+        )
+        for reservation in response.get("Reservations", []):
+            for instance in reservation.get("Instances", []):
+                instance_id = str(instance["InstanceId"])
+                metric = self._cloudwatch.get_metric_statistics(
+                    Namespace="AWS/EC2",
+                    MetricName="CPUUtilization",
+                    Dimensions=[{"Name": "InstanceId", "Value": instance_id}],
+                    StartTime=now - timedelta(days=self.lookback_days),
+                    EndTime=now,
+                    Period=86400,
+                    Statistics=["Average", "Maximum"],
+                )
+                datapoints = metric.get("Datapoints", [])
+                if not datapoints:
+                    continue
+                averages = [float(point["Average"]) for point in datapoints if "Average" in point]
+                maximums = [float(point["Maximum"]) for point in datapoints if "Maximum" in point]
+                if not averages:
+                    continue
+                instance_metrics.append({
+                    "resource_id": instance_id,
+                    "instance_type": str(instance.get("InstanceType", "unknown")),
+                    "avg_cpu_pct": sum(averages) / len(averages),
+                    "peak_cpu_pct": max(maximums) if maximums else max(averages),
+                })
+
+        daily_costs, date_labels = self.collect_daily_costs()
+        # Workload resilience cannot be inferred from EC2 metrics alone. Keep
+        # this input empty rather than inventing stateless/fault-tolerant data.
+        workloads: list[dict[str, float | str | bool]] = []
+        return instance_metrics, daily_costs, date_labels, workloads
+
+    def collect_daily_costs(self, days: int = 30) -> tuple[list[float], list[str]]:
+        """Fetch daily unblended costs from Cost Explorer, if authorized."""
+        if days < 1:
+            raise ValueError("days must be at least 1.")
+        end_date = datetime.now(timezone.utc).date()
+        start_date = end_date - timedelta(days=days)
+        client = boto3.client("ce", region_name="us-east-1")
+        daily_costs: list[float] = []
+        date_labels: list[str] = []
+        next_page_token: str | None = None
+        try:
+            while True:
+                request: dict[str, Any] = {
+                    "TimePeriod": {"Start": start_date.isoformat(), "End": end_date.isoformat()},
+                    "Granularity": "DAILY",
+                    "Metrics": ["UnblendedCost"],
+                }
+                if next_page_token is not None:
+                    request["NextPageToken"] = next_page_token
+                response = client.get_cost_and_usage(**request)
+                for result in response.get("ResultsByTime", []):
+                    amount = result.get("Total", {}).get("UnblendedCost", {}).get("Amount")
+                    if amount is None:
+                        continue
+                    daily_costs.append(float(amount))
+                    date_labels.append(str(result.get("TimePeriod", {}).get("Start", "")))
+                next_page_token = response.get("NextPageToken")
+                if not next_page_token:
+                    break
+        except ClientError as exc:
+            error_code = exc.response.get("Error", {}).get("Code", "Unknown")
+            logger.warning(
+                "Cost Explorer data unavailable (%s); returning empty daily costs. "
+                "Grant ce:GetCostAndUsage to enable forecasting and anomaly detection.",
+                error_code,
+            )
+            return [], []
+        return daily_costs, date_labels
 
     def _collect_unattached_volumes(self) -> list[ResourceFinding]:
         response = self._ec2.describe_volumes(

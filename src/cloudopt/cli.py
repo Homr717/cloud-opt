@@ -1,5 +1,6 @@
 """Command line interface for Cloudopt."""
 
+import json
 from pathlib import Path
 
 import typer
@@ -9,7 +10,6 @@ from cloudopt.collectors.aws import AWSCollector
 from cloudopt.engine import (
     detect_cost_anomalies,
     forecast_daily_cost,
-    generate_mock_metrics,
     recommend_right_sizing,
     score_spot_risk,
 )
@@ -66,14 +66,15 @@ def analyze(
             style="bold red",
         )
         raise typer.Exit(code=1)
-    if not mock:
+    collector = AWSCollector(region=region, lookback_days=14, mock=mock)
+    instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    if len(daily_costs) < 3:
         console.print(
-            "Live metric ingestion is coming in the next step. Run again with --mock to analyze sample metrics.",
+            "At least 3 daily Cost Explorer data points are needed for forecasting. "
+            "Check ce:GetCostAndUsage access and try again after cost data is available.",
             style="yellow",
         )
         raise typer.Exit(code=1)
-
-    instance_metrics, daily_costs, date_labels, workloads = generate_mock_metrics()
     right_sizing = recommend_right_sizing(instance_metrics)
     forecast = forecast_daily_cost(daily_costs, horizon_days=horizon_days)
     anomalies = detect_cost_anomalies(daily_costs, date_labels, z_threshold=z_threshold)
@@ -90,6 +91,61 @@ def analyze(
     if output is not None:
         export_intelligence_json(report, output)
         console.print(f"JSON intelligence report written to {output}")
-  
+
+
+@app.command("full-report")
+def full_report(
+    provider: str = typer.Option("aws", help="Cloud provider (currently aws)."),
+    region: str = typer.Option("us-east-1", help="AWS region to audit and analyze."),
+    mock: bool = typer.Option(False, help="Use deterministic sample data without AWS calls."),
+    output: Path | None = typer.Option(None, help="Optional combined JSON output path."),
+) -> None:
+    """Run the resource audit and cost intelligence analysis together."""
+    if provider != "aws":
+        console.print(
+            f"Error: provider '{provider}' is not supported yet; currently only 'aws' is available.",
+            style="bold red",
+        )
+        raise typer.Exit(code=1)
+
+    collector = AWSCollector(region=region, mock=mock)
+    audit_report = build_report(collector.collect(), CloudProvider.AWS, region)
+    instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    if len(daily_costs) < 3:
+        console.print(
+            "At least 3 daily Cost Explorer data points are needed for forecasting. "
+            "Check ce:GetCostAndUsage access and try again after cost data is available.",
+            style="yellow",
+        )
+        raise typer.Exit(code=1)
+
+    intelligence_report = build_intelligence_report(
+        provider=CloudProvider.AWS,
+        region=region,
+        right_sizing=recommend_right_sizing(instance_metrics),
+        forecast=forecast_daily_cost(daily_costs),
+        anomalies=detect_cost_anomalies(daily_costs, date_labels),
+        spot_risk=score_spot_risk(workloads),
+    )
+    render_report_table(audit_report, console)
+    render_intelligence_report(intelligence_report, console)
+    monthly_total = (
+        audit_report.total_monthly_waste_usd
+        + intelligence_report.total_additional_monthly_savings_usd
+    )
+    annual_total = monthly_total * 12
+    console.print(
+        "[bold green]Combined estimated savings: "
+        f"${monthly_total:,.2f}/month | ${annual_total:,.2f}/year[/bold green]"
+    )
+    if output is not None:
+        combined = {
+            "audit": audit_report.model_dump(mode="json"),
+            "intelligence": intelligence_report.model_dump(mode="json"),
+        }
+        output.write_text(json.dumps(combined, indent=2), encoding="utf-8")
+        console.print(f"Combined report written to {output}")
+
+
 if __name__ == "__main__":
     app()

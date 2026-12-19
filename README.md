@@ -10,9 +10,11 @@ Requires Python 3.11 or newer.
 pip install -e ".[dev]"
 cloudopt audit --provider aws --region us-east-1 --mock
 cloudopt audit --provider aws --region us-east-1 --mock --output report.json
+cloudopt analyze --provider aws --region us-east-1 --mock
+cloudopt full-report --provider aws --region us-east-1 --mock
 ```
 
-Mock mode uses sample findings and makes no AWS calls. A real audit uses only the read-only API actions below.
+Mock mode uses sample findings and metrics and makes no AWS calls. A live audit and analysis use read-only AWS APIs. Live cost forecasting and anomaly detection need at least 3 daily Cost Explorer data points; right-sizing uses CloudWatch CPU averages and maxima. Spot eligibility requires workload resilience metadata and is left empty for live AWS collection because that metadata cannot be inferred from CPU metrics.
 
 ## AWS IAM policy
 
@@ -28,7 +30,8 @@ Attach this minimal policy to the identity used for a real audit. Scope it to th
         "ec2:DescribeVolumes",
         "ec2:DescribeInstances",
         "ec2:DescribeAddresses",
-        "cloudwatch:GetMetricStatistics"
+        "cloudwatch:GetMetricStatistics",
+        "ce:GetCostAndUsage"
       ],
       "Resource": "*"
     }
@@ -39,8 +42,8 @@ Attach this minimal policy to the identity used for a real audit. Scope it to th
 ## Docker
 
 ```bash
-docker build -t cloudopt .
-docker run --rm cloudopt audit --provider aws --region us-east-1 --mock
+docker build -t cloudopt:0.1.0 .
+docker run --rm cloudopt:0.1.0 full-report --mock
 ```
 
-For a real audit, provide AWS credentials to the container through your normal secure runtime configuration. The collector only makes `describe_*` and `get_*` calls.
+For an in-VPC deployment, run the container on ECS, EKS, or EC2 with a task, pod, or instance role scoped to the read-only policy above. Avoid baking credentials into the image. The collector only makes read-only `describe_*` and `get_*` calls.
