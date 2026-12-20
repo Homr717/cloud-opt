@@ -1,0 +1,368 @@
+{
+  "audit": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "generated_at": "2026-12-19T23:47:52.183509Z",
+    "findings": [
+      {
+        "resource_id": "vol-0a12bc34de56f7890",
+        "resource_type": "ebs_volume",
+        "provider": "aws",
+        "region": "us-east-1",
+        "category": "unattached_ebs",
+        "severity": "medium",
+        "estimated_monthly_savings_usd": 16.0,
+        "reason": "Available gp3 volume is unattached and still incurs storage charges.",
+        "metadata": {
+          "size_gb": 200,
+          "volume_type": "gp3"
+        }
+      },
+      {
+        "resource_id": "vol-0123abcd4567ef890",
+        "resource_type": "ebs_volume",
+        "provider": "aws",
+        "region": "us-east-1",
+        "category": "unattached_ebs",
+        "severity": "low",
+        "estimated_monthly_savings_usd": 24.0,
+        "reason": "Available gp2 volume has no attached instance.",
+        "metadata": {
+          "size_gb": 300,
+          "volume_type": "gp2"
+        }
+      },
+      {
+        "resource_id": "i-0123456789abcdef0",
+        "resource_type": "ec2_instance",
+        "provider": "aws",
+        "region": "us-east-1",
+        "category": "idle_ec2",
+        "severity": "high",
+        "estimated_monthly_savings_usd": 70.08,
+        "reason": "Running instance averaged under 5% CPU during the lookback period.",
+        "metadata": {
+          "instance_type": "t3.medium",
+          "average_cpu_percent": 1.8
+        }
+      },
+      {
+        "resource_id": "i-0abcdef1234567890",
+        "resource_type": "ec2_instance",
+        "provider": "aws",
+        "region": "us-east-1",
+        "category": "idle_ec2",
+        "severity": "medium",
+        "estimated_monthly_savings_usd": 140.16,
+        "reason": "Running instance averaged under 5% CPU during the lookback period.",
+        "metadata": {
+          "instance_type": "m5.large",
+          "average_cpu_percent": 2.4
+        }
+      },
+      {
+        "resource_id": "eipalloc-0123456789abcdef0",
+        "resource_type": "elastic_ip",
+        "provider": "aws",
+        "region": "us-east-1",
+        "category": "unassociated_eip",
+        "severity": "low",
+        "estimated_monthly_savings_usd": 3.65,
+        "reason": "Elastic IP address is not associated with a resource.",
+        "metadata": {
+          "public_ip": "203.0.113.10"
+        }
+      }
+    ],
+    "total_monthly_waste_usd": 253.89,
+    "projected_annual_waste_usd": 3046.68,
+    "breakdown_by_category": {
+      "unattached_ebs": 40.0,
+      "idle_ec2": 210.24,
+      "unassociated_eip": 3.65
+    },
+    "breakdown_by_severity": {
+      "medium": 156.16,
+      "low": 27.65,
+      "high": 70.08
+    }
+  },
+  "intelligence": {
+    "provider": "aws",
+    "region": "us-east-1",
+    "generated_at": "2026-12-19T23:47:52.183509Z",
+    "right_sizing": [
+      {
+        "resource_id": "i-mock-t3-large",
+        "current_type": "t3.large",
+        "recommended_type": "t3.medium",
+        "avg_cpu_pct": 12.0,
+        "peak_cpu_pct": 28.0,
+        "current_monthly_usd": 59.9,
+        "recommended_monthly_usd": 29.95,
+        "monthly_savings_usd": 29.95,
+        "confidence": "high",
+        "reason": "Average CPU was 12.0% and peak CPU was 28.0%; the next smaller tier retains 30% peak CPU headroom."
+      },
+      {
+        "resource_id": "i-mock-c5-2xlarge",
+        "current_type": "c5.2xlarge",
+        "recommended_type": "c5.xlarge",
+        "avg_cpu_pct": 8.0,
+        "peak_cpu_pct": 20.0,
+        "current_monthly_usd": 248.2,
+        "recommended_monthly_usd": 124.1,
+        "monthly_savings_usd": 124.1,
+        "confidence": "high",
+        "reason": "Average CPU was 8.0% and peak CPU was 20.0%; the next smaller tier retains 30% peak CPU headroom."
+      }
+    ],
+    "forecast": {
+      "horizon_days": 30,
+      "historical_avg_daily_usd": 117.76666666666667,
+      "slope_usd_per_day": 1.0992213570634035,
+      "projected_30d_total_usd": 4522.3,
+      "points": [
+        {
+          "day": 1,
+          "predicted_daily_usd": 134.80459770114942,
+          "lower_bound_usd": 87.39426750071212,
+          "upper_bound_usd": 182.21492790158672
+        },
+        {
+          "day": 2,
+          "predicted_daily_usd": 135.90381905821283,
+          "lower_bound_usd": 88.49348885777553,
+          "upper_bound_usd": 183.31414925865013
+        },
+        {
+          "day": 3,
+          "predicted_daily_usd": 137.00304041527622,
+          "lower_bound_usd": 89.59271021483892,
+          "upper_bound_usd": 184.41337061571352
+        },
+        {
+          "day": 4,
+          "predicted_daily_usd": 138.10226177233963,
+          "lower_bound_usd": 90.69193157190233,
+          "upper_bound_usd": 185.51259197277693
+        },
+        {
+          "day": 5,
+          "predicted_daily_usd": 139.20148312940302,
+          "lower_bound_usd": 91.79115292896572,
+          "upper_bound_usd": 186.61181332984032
+        },
+        {
+          "day": 6,
+          "predicted_daily_usd": 140.30070448646643,
+          "lower_bound_usd": 92.89037428602913,
+          "upper_bound_usd": 187.71103468690373
+        },
+        {
+          "day": 7,
+          "predicted_daily_usd": 141.39992584352984,
+          "lower_bound_usd": 93.98959564309254,
+          "upper_bound_usd": 188.81025604396714
+        },
+        {
+          "day": 8,
+          "predicted_daily_usd": 142.49914720059326,
+          "lower_bound_usd": 95.08881700015596,
+          "upper_bound_usd": 189.90947740103056
+        },
+        {
+          "day": 9,
+          "predicted_daily_usd": 143.59836855765664,
+          "lower_bound_usd": 96.18803835721934,
+          "upper_bound_usd": 191.00869875809394
+        },
+        {
+          "day": 10,
+          "predicted_daily_usd": 144.69758991472006,
+          "lower_bound_usd": 97.28725971428275,
+          "upper_bound_usd": 192.10792011515736
+        },
+        {
+          "day": 11,
+          "predicted_daily_usd": 145.79681127178344,
+          "lower_bound_usd": 98.38648107134614,
+          "upper_bound_usd": 193.20714147222074
+        },
+        {
+          "day": 12,
+          "predicted_daily_usd": 146.89603262884685,
+          "lower_bound_usd": 99.48570242840955,
+          "upper_bound_usd": 194.30636282928415
+        },
+        {
+          "day": 13,
+          "predicted_daily_usd": 147.99525398591027,
+          "lower_bound_usd": 100.58492378547297,
+          "upper_bound_usd": 195.40558418634757
+        },
+        {
+          "day": 14,
+          "predicted_daily_usd": 149.09447534297368,
+          "lower_bound_usd": 101.68414514253638,
+          "upper_bound_usd": 196.50480554341098
+        },
+        {
+          "day": 15,
+          "predicted_daily_usd": 150.19369670003707,
+          "lower_bound_usd": 102.78336649959977,
+          "upper_bound_usd": 197.60402690047437
+        },
+        {
+          "day": 16,
+          "predicted_daily_usd": 151.29291805710048,
+          "lower_bound_usd": 103.88258785666318,
+          "upper_bound_usd": 198.70324825753778
+        },
+        {
+          "day": 17,
+          "predicted_daily_usd": 152.39213941416386,
+          "lower_bound_usd": 104.98180921372656,
+          "upper_bound_usd": 199.80246961460116
+        },
+        {
+          "day": 18,
+          "predicted_daily_usd": 153.49136077122728,
+          "lower_bound_usd": 106.08103057078998,
+          "upper_bound_usd": 200.90169097166458
+        },
+        {
+          "day": 19,
+          "predicted_daily_usd": 154.5905821282907,
+          "lower_bound_usd": 107.18025192785339,
+          "upper_bound_usd": 202.000912328728
+        },
+        {
+          "day": 20,
+          "predicted_daily_usd": 155.68980348535408,
+          "lower_bound_usd": 108.27947328491678,
+          "upper_bound_usd": 203.10013368579138
+        },
+        {
+          "day": 21,
+          "predicted_daily_usd": 156.7890248424175,
+          "lower_bound_usd": 109.37869464198019,
+          "upper_bound_usd": 204.1993550428548
+        },
+        {
+          "day": 22,
+          "predicted_daily_usd": 157.88824619948088,
+          "lower_bound_usd": 110.47791599904357,
+          "upper_bound_usd": 205.29857639991818
+        },
+        {
+          "day": 23,
+          "predicted_daily_usd": 158.9874675565443,
+          "lower_bound_usd": 111.57713735610699,
+          "upper_bound_usd": 206.3977977569816
+        },
+        {
+          "day": 24,
+          "predicted_daily_usd": 160.0866889136077,
+          "lower_bound_usd": 112.6763587131704,
+          "upper_bound_usd": 207.497019114045
+        },
+        {
+          "day": 25,
+          "predicted_daily_usd": 161.18591027067112,
+          "lower_bound_usd": 113.77558007023381,
+          "upper_bound_usd": 208.59624047110842
+        },
+        {
+          "day": 26,
+          "predicted_daily_usd": 162.2851316277345,
+          "lower_bound_usd": 114.8748014272972,
+          "upper_bound_usd": 209.6954618281718
+        },
+        {
+          "day": 27,
+          "predicted_daily_usd": 163.3843529847979,
+          "lower_bound_usd": 115.97402278436061,
+          "upper_bound_usd": 210.79468318523521
+        },
+        {
+          "day": 28,
+          "predicted_daily_usd": 164.4835743418613,
+          "lower_bound_usd": 117.073244141424,
+          "upper_bound_usd": 211.8939045422986
+        },
+        {
+          "day": 29,
+          "predicted_daily_usd": 165.5827956989247,
+          "lower_bound_usd": 118.17246549848741,
+          "upper_bound_usd": 212.993125899362
+        },
+        {
+          "day": 30,
+          "predicted_daily_usd": 166.68201705598813,
+          "lower_bound_usd": 119.27168685555083,
+          "upper_bound_usd": 214.09234725642543
+        }
+      ]
+    },
+    "anomalies": [
+      {
+        "day_index": 11,
+        "date_label": "day-12",
+        "actual_usd": 183.8,
+        "expected_usd": 117.76666666666667,
+        "z_score": 2.6171189414929446,
+        "severity": "low",
+        "reason": "Spend was 2.62 standard deviations above the historical mean."
+      },
+      {
+        "day_index": 23,
+        "date_label": "day-24",
+        "actual_usd": 228.4,
+        "expected_usd": 117.76666666666667,
+        "z_score": 4.384764142763797,
+        "severity": "high",
+        "reason": "Spend was 4.38 standard deviations above the historical mean."
+      }
+    ],
+    "spot_risk": [
+      {
+        "resource_id": "i-spot-batch",
+        "instance_type": "c5.xlarge",
+        "interruption_rate_pct": 3.0,
+        "risk_score": 0.0,
+        "spot_eligible": true,
+        "estimated_spot_savings_pct": 65.0,
+        "recommendation": "Spot eligible; use a diversified instance pool and interruption handling."
+      },
+      {
+        "resource_id": "i-spot-web",
+        "instance_type": "m5.large",
+        "interruption_rate_pct": 8.0,
+        "risk_score": 0.0,
+        "spot_eligible": true,
+        "estimated_spot_savings_pct": 65.0,
+        "recommendation": "Spot eligible; use a diversified instance pool and interruption handling."
+      },
+      {
+        "resource_id": "i-spot-database",
+        "instance_type": "m5.xlarge",
+        "interruption_rate_pct": 2.0,
+        "risk_score": 36.4,
+        "spot_eligible": false,
+        "estimated_spot_savings_pct": 0.0,
+        "recommendation": "Keep on On-Demand; this stateful workload is not marked stateless."
+      },
+      {
+        "resource_id": "i-spot-worker",
+        "instance_type": "t3.medium",
+        "interruption_rate_pct": 35.0,
+        "risk_score": 24.5,
+        "spot_eligible": true,
+        "estimated_spot_savings_pct": 65.0,
+        "recommendation": "Spot eligible; use a diversified instance pool and interruption handling."
+      }
+    ],
+    "total_additional_monthly_savings_usd": 154.05
+  }
+}
