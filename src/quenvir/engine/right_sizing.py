@@ -1,6 +1,6 @@
 """Conservative EC2 right-sizing recommendations."""
 
-from cloudopt.models import RightSizingRecommendation
+from quenvir.models import RightSizingRecommendation
 
 # Approximate monthly on-demand prices; tiers are ordered smallest to largest.
 INSTANCE_CATALOG: dict[str, dict[str, float | str | int]] = {

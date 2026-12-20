@@ -6,10 +6,10 @@ import pytest
 from pydantic import ValidationError
 from typer.testing import CliRunner
 
-from cloudopt.cli import app
-from cloudopt.collectors.aws import AWSCollector
-from cloudopt.models import CloudProvider, ResourceFinding, Severity, WasteCategory
-from cloudopt.report import build_report
+from quenvir.cli import app
+from quenvir.collectors.aws import AWSCollector
+from quenvir.models import CloudProvider, ResourceFinding, Severity, WasteCategory
+from quenvir.report import build_report
 
 
 def _finding(amount: float, category: WasteCategory, severity: Severity) -> ResourceFinding:

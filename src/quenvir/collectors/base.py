@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from cloudopt.models import ResourceFinding
+from quenvir.models import ResourceFinding
 
 
 class BaseCollector(ABC):

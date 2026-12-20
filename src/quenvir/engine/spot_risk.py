@@ -1,6 +1,6 @@
 """Deterministic Spot workload eligibility scoring."""
 
-from cloudopt.models import SpotRiskScore
+from quenvir.models import SpotRiskScore
 
 
 def score_spot_risk(

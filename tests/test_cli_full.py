@@ -5,9 +5,9 @@ import json
 from typer.testing import CliRunner
 from botocore.exceptions import ClientError
 
-from cloudopt.cli import app
-from cloudopt.collectors import aws as aws_module
-from cloudopt.collectors.aws import AWSCollector
+from quenvir.cli import app
+from quenvir.collectors import aws as aws_module
+from quenvir.collectors.aws import AWSCollector
 
 
 def test_full_report_exports_audit_and_intelligence(tmp_path) -> None:
@@ -37,8 +37,14 @@ def test_live_metrics_use_cpu_average_and_maximum(monkeypatch) -> None:
     calls: dict[str, object] = {}
 
     class FakeEc2:
-        def describe_instances(self, **kwargs):
-            return {"Reservations": [{"Instances": [{"InstanceId": "i-live", "InstanceType": "m5.large"}]}]}
+        def get_paginator(self, operation):
+            assert operation == "describe_instances"
+
+            class FakePaginator:
+                def paginate(self, **kwargs):
+                    return [{"Reservations": [{"Instances": [{"InstanceId": "i-live", "InstanceType": "m5.large"}]}]}]
+
+            return FakePaginator()
 
     class FakeCloudWatch:
         def get_metric_statistics(self, **kwargs):

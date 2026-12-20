@@ -3,7 +3,7 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "cloudopt"
+name = "quenvir"
 version = "0.1.0"
 description = "A self-hosted, read-only cloud cost optimizer."
 readme = "README.md"
@@ -19,11 +19,11 @@ dependencies = [
 dev = ["pytest"]
 
 [project.scripts]
-cloudopt = "cloudopt.cli:app"
+quenvir = "quenvir.cli:app"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
-packages = ["cloudopt", "cloudopt.collectors"]
+packages = ["quenvir", "quenvir.collectors", "quenvir.engine"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

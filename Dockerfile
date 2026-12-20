@@ -11,5 +11,5 @@ RUN pip install --no-cache-dir .
 
 USER appuser
 
-ENTRYPOINT ["cloudopt"]
+ENTRYPOINT ["quenvir"]
 CMD ["audit", "--help"]

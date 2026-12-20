@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Activity,
   ArrowDownRight,
@@ -13,6 +13,7 @@ import {
   Code2,
   Database,
   Download,
+  FileJson,
   Gauge,
   LockKeyhole,
   Menu,
@@ -21,6 +22,7 @@ import {
   Terminal,
   TriangleAlert,
   TrendingUp,
+  UploadCloud,
   X,
   Zap,
 } from "lucide-react";
@@ -114,7 +116,7 @@ type Report = {
 type ViewKey = "overview" | "audit" | "forecast" | "spot";
 type QuickstartTab = "Docker" | "CLI" | "Read-only IAM";
 
-const report = reportJson as Report;
+const demoReport = reportJson as Report;
 const money = (value: number, digits = 2) =>
   `$${value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
 const shortMoney = (value: number) =>
@@ -129,7 +131,7 @@ const navItems: { key: ViewKey; label: string; icon: typeof BarChart3; target: s
 
 const quickstartSnippets: Record<QuickstartTab, string> = {
   Docker: "docker run --rm quenvir:0.1.0 full-report --provider aws --region us-east-1 --mock",
-  CLI: "pip install -e .\nquenvir full-report --provider aws --region us-east-1 --mock --markdown report.md",
+  CLI: "quenvir full-report --provider aws --region us-east-1 --output report.json",
   "Read-only IAM": JSON.stringify({
     Version: "2012-10-17",
     Statement: [{
@@ -173,11 +175,13 @@ function buildChartRows(data: Report) {
     const linear = average + slope * (index - (historyLength - 1) / 2);
     const anomaly = spikes.get(index);
     const spend = anomaly?.actual_usd ?? Math.max(0, linear + Math.sin(index * 1.7) * 3.4);
+    const isHigh = anomaly?.severity.toLowerCase() === "high" || anomaly?.severity.toLowerCase() === "critical";
     return {
       label: index === historyLength - 1 ? "Today" : `-${historyLength - 1 - index}d`,
       spend,
       trend: linear,
-      spike: anomaly ? spend : undefined,
+      spikeHigh: anomaly && isHigh ? spend : undefined,
+      spikeMedium: anomaly && !isHigh ? spend : undefined,
       bandBase: undefined,
       bandWidth: undefined,
     };
@@ -186,21 +190,49 @@ function buildChartRows(data: Report) {
     label: `+${point.day}d`,
     spend: undefined,
     trend: point.predicted_daily_usd,
-    spike: undefined,
+    spikeHigh: undefined,
+    spikeMedium: undefined,
     bandBase: point.lower_bound_usd,
     bandWidth: Math.max(0, point.upper_bound_usd - point.lower_bound_usd),
   }));
   return [...history, ...forecast];
 }
 
+function parseReportJson(jsonText: string): Report {
+  const value: unknown = JSON.parse(jsonText);
+  if (!value || typeof value !== "object") {
+    throw new Error("The file must contain a JSON object with audit and intelligence reports.");
+  }
+  const candidate = value as Record<string, unknown>;
+  const audit = candidate.audit as Record<string, unknown> | undefined;
+  const intelligence = candidate.intelligence as Record<string, unknown> | undefined;
+  const forecast = intelligence?.forecast as Record<string, unknown> | undefined;
+  if (
+    !audit || !Array.isArray(audit.findings) ||
+    !intelligence || !Array.isArray(intelligence.right_sizing) ||
+    !forecast || !Array.isArray(forecast.points) ||
+    !Array.isArray(intelligence.anomalies) || !Array.isArray(intelligence.spot_risk)
+  ) {
+    throw new Error("This JSON is missing required audit or intelligence report fields.");
+  }
+  return value as Report;
+}
+
 function App() {
+  const [mode, setMode] = useState<"demo" | "live">("demo");
+  const [liveReport, setLiveReport] = useState<Report | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [dragActive, setDragActive] = useState(false);
   const [activeView, setActiveView] = useState<ViewKey>("overview");
   const [modalOpen, setModalOpen] = useState(false);
   const [quickstartTab, setQuickstartTab] = useState<QuickstartTab>("Docker");
   const [copied, setCopied] = useState(false);
   const [eligibleOnly, setEligibleOnly] = useState(false);
   const [selectedWaste, setSelectedWaste] = useState<string | null>(null);
-  const chartRows = useMemo(() => buildChartRows(report), []);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const hasActiveReport = mode === "demo" || liveReport !== null;
+  const report = mode === "demo" ? demoReport : liveReport ?? demoReport;
+  const chartRows = useMemo(() => buildChartRows(report), [report]);
 
   const monthlySavings = report.audit.total_monthly_waste_usd + report.intelligence.total_additional_monthly_savings_usd;
   const annualSavings = monthlySavings * 12;
@@ -210,10 +242,10 @@ function App() {
     ? Math.round((eligibleCount / report.intelligence.spot_risk.length) * 100)
     : 0;
   const wasteSegments = [
-    { key: "unattached_ebs", label: "Unattached EBS", value: report.audit.breakdown_by_category.unattached_ebs ?? 0, color: "#8b78ff" },
-    { key: "idle_ec2", label: "Idle EC2", value: report.audit.breakdown_by_category.idle_ec2 ?? 0, color: "#50d7be" },
-    { key: "unassociated_eip", label: "Unassociated EIP", value: report.audit.breakdown_by_category.unassociated_eip ?? 0, color: "#f4b768" },
-    { key: "right_sizing", label: "Right-sizing", value: report.intelligence.total_additional_monthly_savings_usd, color: "#5e9eff" },
+    { key: "unattached_ebs", label: "Unattached EBS", value: report.audit.breakdown_by_category.unattached_ebs ?? 0, color: "#10B981" },
+    { key: "idle_ec2", label: "Idle EC2", value: report.audit.breakdown_by_category.idle_ec2 ?? 0, color: "#38BDF8" },
+    { key: "unassociated_eip", label: "Unassociated EIP", value: report.audit.breakdown_by_category.unassociated_eip ?? 0, color: "#F59E0B" },
+    { key: "right_sizing", label: "Right-sizing", value: report.intelligence.total_additional_monthly_savings_usd, color: "#34D399" },
   ];
   const selectedSegment = wasteSegments.find((item) => item.key === selectedWaste);
   const filteredSpot = report.intelligence.spot_risk.filter((item) => !eligibleOnly || item.spot_eligible);
@@ -240,14 +272,44 @@ function App() {
     }
   };
 
-  const downloadSample = () => {
+  const exportReport = () => {
+    if (!hasActiveReport) return;
     const blob = new Blob([JSON.stringify(report, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "quenvir-full-report-demo.json";
+    link.download = `quenvir-${mode === "demo" ? "demo" : "report"}.json`;
     link.click();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const loadReportFile = async (file?: File) => {
+    if (!file) return;
+    try {
+      const parsed = parseReportJson(await file.text());
+      setLiveReport(parsed);
+      setMode("live");
+      setUploadError(null);
+      setEligibleOnly(false);
+      setSelectedWaste(null);
+    } catch (error) {
+      setUploadError(error instanceof Error ? error.message : "Unable to read this report file.");
+    }
+  };
+
+  const resetToDemo = () => {
+    setMode("demo");
+    setLiveReport(null);
+    setUploadError(null);
+    setEligibleOnly(false);
+    setSelectedWaste(null);
+    setModalOpen(false);
+  };
+
+  const clearLiveReport = () => {
+    setLiveReport(null);
+    setUploadError(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
@@ -259,33 +321,72 @@ function App() {
           <span className="brand-mark"><CloudCog size={19} strokeWidth={1.8} /></span>
           <span className="brand-word">quenvir<span className="brand-period">.</span></span>
         </a>
-        <div className="status-pill"><span className="status-dot" /> IN-VPC <b>•</b> READ-ONLY</div>
+        <div className="status-pill"><span className="status-dot" /> ZERO EGRESS <b>•</b> LOCAL DATA</div>
+        <div className="mode-switch" role="group" aria-label="Dashboard data mode">
+          <button className={mode === "demo" ? "selected" : ""} onClick={() => { setMode("demo"); setUploadError(null); }}>Demo</button>
+          <button className={mode === "live" ? "selected" : ""} onClick={() => { setMode("live"); setUploadError(null); }}>Live</button>
+        </div>
         <nav className="main-nav" aria-label="Dashboard views">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
-              <button key={item.key} className={`nav-item ${activeView === item.key ? "active" : ""}`} onClick={() => goTo(item.key, item.target)}>
+              <button key={item.key} disabled={!hasActiveReport} className={`nav-item ${activeView === item.key ? "active" : ""}`} onClick={() => goTo(item.key, item.target)}>
                 <Icon size={15} /> <span>{item.label}</span>
               </button>
             );
           })}
         </nav>
         <div className="header-actions">
-          <button className="icon-button sample-download" title="Download the sample report JSON" onClick={downloadSample}><Download size={16} /></button>
+          <button className="export-json" disabled={!hasActiveReport} title="Download the active report JSON" onClick={exportReport}><Download size={15} /><span>Export JSON</span></button>
           <button className="primary-button run-demo" onClick={() => setModalOpen(true)}><Code2 size={16} /> <span>Run Demo CLI</span><ArrowRight size={15} /></button>
           <button className="icon-button mobile-menu" aria-label="Open quickstart" onClick={() => setModalOpen(true)}><Menu size={18} /></button>
         </div>
       </header>
 
       <main className="dashboard-content">
+        {mode === "live" && !liveReport ? <section className="live-empty-state glass-panel">
+          <div className="live-empty-icon"><FileJson size={22} /></div>
+          <span className="eyebrow section-eyebrow">LIVE REPORT · BROWSER ONLY</span>
+          <h1>Bring your report<br /><em>into the dashboard.</em></h1>
+          <p className="live-empty-copy">Choose a local JSON file generated by Quenvir. It is parsed in this browser tab and never uploaded or sent to a server.</p>
+          <input
+            ref={fileInputRef}
+            className="visually-hidden"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              void loadReportFile(file);
+            }}
+          />
+          <button
+            className={`report-dropzone ${dragActive ? "drag-active" : ""}`}
+            onClick={() => fileInputRef.current?.click()}
+            onDragOver={(event) => { event.preventDefault(); setDragActive(true); }}
+            onDragLeave={() => setDragActive(false)}
+            onDrop={(event) => { event.preventDefault(); setDragActive(false); void loadReportFile(event.dataTransfer.files[0]); }}
+          >
+            <span className="dropzone-icon"><UploadCloud size={21} /></span>
+            <strong>Drop report.json here or <u>select a file</u></strong>
+            <small>Expected keys: audit · intelligence</small>
+          </button>
+          {uploadError && <div className="upload-error" role="alert"><TriangleAlert size={15} />{uploadError}</div>}
+          <div className="live-cli-card">
+            <div><span className="micro-label">GENERATE A LIVE REPORT</span><code>quenvir full-report --provider aws --region us-east-1 --output report.json</code></div>
+            <button className="copy-button" onClick={async () => { try { await navigator.clipboard.writeText("quenvir full-report --provider aws --region us-east-1 --output report.json"); setCopied(true); window.setTimeout(() => setCopied(false), 1600); } catch { setCopied(false); } }}>{copied ? <Check size={14} /> : <ClipboardCopy size={14} />}{copied ? "Copied" : "Copy CLI"}</button>
+          </div>
+          <button className="text-link load-demo-link" onClick={resetToDemo}>Return to Demo Dataset <ArrowRight size={14} /></button>
+        </section> : <>
         <section id="overview" className="hero-section anchor-section">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="eyebrow-line" /> AWS COST INTELLIGENCE <span className="demo-label">LOCAL DEMO DATA</span></div>
+            <div className="eyebrow"><span className="eyebrow-line" /> AWS COST INTELLIGENCE <span className="demo-label">{mode === "demo" ? "DEMO DATASET" : "LIVE REPORT"}</span></div>
             <h1>Know where your<br /><em>cloud spend</em> goes.</h1>
             <p className="hero-subtitle">Read-only cost intelligence, running beside your workloads. Find waste, right-size safely, and forecast what’s next.</p>
             <div className="hero-meta">
               <span><ShieldCheck size={14} /> No mutation permissions</span>
               <span><Activity size={14} /> {report.audit.region} · Updated just now</span>
+              {mode === "live" && <button className="clear-report-button" onClick={clearLiveReport}>Clear / Upload New</button>}
             </div>
           </div>
           <div className="hero-side glass-panel">
@@ -322,31 +423,32 @@ function App() {
           <div className="glass-panel chart-card">
             <div className="chart-heading">
               <div><span className="micro-label">PROJECTED CLOUD SPEND</span><h3>{money(report.intelligence.forecast.projected_30d_total_usd)} <small>next 30 days</small></h3></div>
-              <div className="chart-legend"><span><i className="legend-line mint-line" /> Historical spend</span><span><i className="legend-line blue-line" /> OLS trend</span><span><i className="legend-band" /> 95% band</span><span><i className="legend-spike" /> Anomaly</span></div>
+            <div className="chart-legend"><span><i className="legend-line mint-line" /> Historical spend</span><span><i className="legend-line blue-line" /> OLS trend</span><span><i className="legend-band" /> 95% band</span><span><i className="legend-spike" /> Anomaly</span></div>
             </div>
             <div className="chart-wrap">
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart data={chartRows} margin={{ top: 8, right: 14, left: 0, bottom: 0 }}>
                   <defs>
                     <linearGradient id="forecastBand" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#738dff" stopOpacity={0.20} />
-                      <stop offset="100%" stopColor="#738dff" stopOpacity={0.02} />
+                      <stop offset="0%" stopColor="#38BDF8" stopOpacity={0.20} />
+                      <stop offset="100%" stopColor="#38BDF8" stopOpacity={0.02} />
                     </linearGradient>
                     <linearGradient id="spendFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#55d7bd" stopOpacity={0.19} />
-                      <stop offset="100%" stopColor="#55d7bd" stopOpacity={0.005} />
+                      <stop offset="0%" stopColor="#10B981" stopOpacity={0.19} />
+                      <stop offset="100%" stopColor="#10B981" stopOpacity={0.005} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid stroke="#ffffff0c" vertical={false} />
-                  <XAxis dataKey="label" tick={{ fill: "#758091", fontSize: 10 }} tickLine={false} axisLine={false} interval={5} />
-                  <YAxis tickFormatter={(value: number) => shortMoney(value)} tick={{ fill: "#758091", fontSize: 10 }} tickLine={false} axisLine={false} width={52} />
+                  <XAxis dataKey="label" tick={{ fill: "#94A3B8", fontSize: 10 }} tickLine={false} axisLine={false} interval={5} />
+                  <YAxis tickFormatter={(value: number) => shortMoney(value)} tick={{ fill: "#94A3B8", fontSize: 10 }} tickLine={false} axisLine={false} width={52} />
                   <Tooltip contentStyle={{ background: "#111822", border: "1px solid #ffffff20", borderRadius: 12, color: "#f3f6fb", fontSize: 12 }} formatter={(value) => money(Number(value))} labelStyle={{ color: "#9aa6b7" }} />
                   <ReferenceLine x="Today" stroke="#ffffff38" strokeDasharray="4 5" label={{ value: "NOW", fill: "#7e8b9d", fontSize: 9, position: "insideTopRight" }} />
                   <Area dataKey="bandBase" stackId="confidence" stroke="none" fill="transparent" fillOpacity={0} isAnimationActive={false} />
                   <Area dataKey="bandWidth" name="95% confidence band" stackId="confidence" stroke="none" fill="url(#forecastBand)" isAnimationActive={false} />
-                  <Area dataKey="spend" name="Historical spend" type="monotone" stroke="#55d7bd" strokeWidth={2.2} fill="url(#spendFill)" connectNulls={false} dot={false} activeDot={{ r: 4, fill: "#55d7bd", stroke: "#08110f", strokeWidth: 2 }} />
-                  <Line dataKey="trend" name="OLS trend" type="monotone" stroke="#8095ff" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls />
-                  <Line dataKey="spike" name="Detected anomaly" type="linear" stroke="transparent" dot={{ r: 5, fill: "#ff8c79", stroke: "#251414", strokeWidth: 2 }} activeDot={{ r: 7, fill: "#ff8c79", stroke: "white", strokeWidth: 2 }} connectNulls={false} />
+                  <Area dataKey="spend" name="Historical spend" type="monotone" stroke="#10B981" strokeWidth={2.2} fill="url(#spendFill)" connectNulls={false} dot={false} activeDot={{ r: 4, fill: "#10B981", stroke: "#052E16", strokeWidth: 2 }} />
+                  <Line dataKey="trend" name="OLS trend" type="monotone" stroke="#38BDF8" strokeWidth={2} strokeDasharray="5 5" dot={false} connectNulls />
+                  <Line dataKey="spikeMedium" name="Medium anomaly" type="linear" stroke="transparent" dot={{ r: 5, fill: "#F59E0B", stroke: "#241b0b", strokeWidth: 2 }} activeDot={{ r: 7, fill: "#F59E0B", stroke: "white", strokeWidth: 2 }} connectNulls={false} />
+                  <Line dataKey="spikeHigh" name="High anomaly" type="linear" stroke="transparent" dot={{ r: 5, fill: "#EF4444", stroke: "#240f12", strokeWidth: 2 }} activeDot={{ r: 7, fill: "#EF4444", stroke: "white", strokeWidth: 2 }} connectNulls={false} />
                 </ComposedChart>
               </ResponsiveContainer>
             </div>
@@ -354,7 +456,7 @@ function App() {
             <p className="chart-source-note">Historical line is reconstructed for the static demo; anomaly values and OLS forecast points are read from the report JSON.</p>
           </div>
           <div className="anomaly-row">
-            {report.intelligence.anomalies.map((anomaly) => <div className="anomaly-card glass-panel" key={anomaly.day_index}>
+            {report.intelligence.anomalies.map((anomaly) => <div className={`anomaly-card glass-panel severity-${anomaly.severity.toLowerCase()}`} key={anomaly.day_index}>
               <div className="anomaly-icon"><TriangleAlert size={16} /></div>
               <div className="anomaly-main"><span className="micro-label">{anomaly.date_label.toUpperCase()} · {anomaly.severity.toUpperCase()} SPIKE</span><strong>{money(anomaly.actual_usd)} <small>vs {money(anomaly.expected_usd)} expected</small></strong></div>
               <div className="z-score mono">{anomaly.z_score.toFixed(2)}<small> Z</small></div>
@@ -453,7 +555,8 @@ function App() {
           </div>
         </section>
 
-        <footer className="page-footer"><div className="brand footer-brand"><span className="brand-mark"><CloudCog size={17} /></span><span className="brand-word">quenvir<span className="brand-period">.</span></span></div><span>Cloud cost intelligence, inside your VPC.</span><span className="footer-build mono">DEMO REPORT · {report.audit.region}</span></footer>
+        <footer className="page-footer"><div className="brand footer-brand"><span className="brand-mark"><CloudCog size={17} /></span><span className="brand-word">quenvir<span className="brand-period">.</span></span></div><span>Cloud cost intelligence, inside your VPC.</span><span className="footer-build mono">{mode === "demo" ? "DEMO DATASET" : "LOCAL REPORT"} · {report.audit.region}</span></footer>
+        </>}
       </main>
 
       {modalOpen && <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && setModalOpen(false)}>
@@ -464,6 +567,7 @@ function App() {
           <div className="terminal-tabs modal-tabs">{(["Docker", "CLI", "Read-only IAM"] as QuickstartTab[]).map((tab) => <button className={quickstartTab === tab ? "selected" : ""} key={tab} onClick={() => { setQuickstartTab(tab); setCopied(false); }}>{tab}</button>)}</div>
           <div className="modal-snippet"><pre>{quickstartSnippets[quickstartTab]}</pre><button className="copy-button" onClick={copySnippet}>{copied ? <Check size={14} /> : <ClipboardCopy size={14} />}{copied ? "Copied" : "Copy"}</button></div>
           <div className="modal-proof"><span><ShieldCheck size={14} /> Read-only calls</span><span><LockKeyhole size={14} /> No vendor data plane</span></div>
+          <button className="load-test-data-button" onClick={resetToDemo}><Database size={15} /> Load Test Data</button>
         </section>
       </div>}
     </div>

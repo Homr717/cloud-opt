@@ -5,8 +5,8 @@ import json
 import pytest
 from typer.testing import CliRunner
 
-from cloudopt.cli import app
-from cloudopt.engine import (
+from quenvir.cli import app
+from quenvir.engine import (
     detect_cost_anomalies,
     forecast_daily_cost,
     recommend_right_sizing,

@@ -3,7 +3,7 @@
 from math import sqrt
 from statistics import fmean
 
-from cloudopt.models import ForecastPoint, ForecastResult
+from quenvir.models import ForecastPoint, ForecastResult
 
 
 def forecast_daily_cost(

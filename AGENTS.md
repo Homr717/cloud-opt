@@ -1,23 +1,28 @@
-# Cloudopt architecture
+# Quenvir repository map
 
-- `src/cloudopt/models.py`: shared providers, findings, and report models.
-- `src/cloudopt/collectors/`: read-only cloud inventory collectors; `aws.py` implements AWS checks and mock data.
-- `src/cloudopt/report.py`: report aggregation, Rich rendering, and JSON export.
-- `src/cloudopt/cli.py`: Typer command line entry point.
-- `tests/`: unit and CLI tests.
+- `src/quenvir/models.py`: shared Pydantic models.
+- `src/quenvir/collectors/`: read-only cloud inventory and metric collection.
+- `src/quenvir/engine/`: right-sizing, forecasting, anomaly detection, and Spot risk calculations.
+- `src/quenvir/report.py`: report aggregation, terminal rendering, and Markdown/JSON exports.
+- `src/quenvir/cli.py`: the `quenvir` command line app.
+- `tests/`: Python unit and CLI tests.
+- `web/`: standalone React/Vite buyer demo dashboard.
 
 ## Coding rules
 
-- Use Python 3.11+ with full type hints and Pydantic v2.
-- AWS access must remain strictly read-only and use only `describe_*` and `get_*` API calls.
-- Keep modules simple and focused. Do not add a web UI, database, forecasting, or ML code.
+- Use Python 3.11+, full type hints, and Pydantic v2.
+- AWS collection is strictly read-only and uses describe/get APIs.
+- Keep the Python package and web demo independent; the web app consumes local sample JSON.
+- Keep runtime dependencies limited to boto3, Pydantic, Typer, and Rich.
 
 ## Commands
 
 - Install: `pip install -e ".[dev]"`
 - Test: `pytest`
-- Mock audit: `cloudopt audit --provider aws --region us-east-1 --mock`
+- Mock audit: `quenvir audit --provider aws --region us-east-1 --mock`
+- Mock executive report: `quenvir full-report --provider aws --region us-east-1 --mock`
+- Web demo: `cd web && npm install && npm run dev`
 
-## Future module boundaries
+## Provider boundaries
 
-Keep future `forecasting`, `optimization`, `anomaly_detection`, and `spot_risk` modules separate from collectors and reporting. Future `gcp` and `azure` collectors belong under `cloudopt/collectors/`; those provider slots are intentionally empty for now.
+Keep GCP and Azure collectors in their own modules under `quenvir/collectors/`. Intelligence engines consume provider-neutral models and do not make cloud API calls.

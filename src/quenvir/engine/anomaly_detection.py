@@ -2,7 +2,7 @@
 
 from statistics import fmean, pstdev
 
-from cloudopt.models import CostAnomaly, Severity
+from quenvir.models import CostAnomaly, Severity
 
 
 def detect_cost_anomalies(

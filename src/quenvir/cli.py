@@ -1,4 +1,4 @@
-"""Command line interface for Cloudopt."""
+"""Command line interface for Quenvir."""
 
 import json
 from pathlib import Path
@@ -6,25 +6,37 @@ from pathlib import Path
 import typer
 from rich.console import Console
 
-from cloudopt.collectors.aws import AWSCollector
-from cloudopt.engine import (
+from quenvir.collectors.aws import AWSCollectionError, AWSCollector
+from quenvir.engine import (
     detect_cost_anomalies,
     forecast_daily_cost,
     recommend_right_sizing,
     score_spot_risk,
 )
-from cloudopt.models import CloudProvider
-from cloudopt.report import (
+from quenvir.models import CloudProvider
+from quenvir.report import (
     build_intelligence_report,
     build_report,
     export_intelligence_json,
+    export_report_markdown,
     export_report_json,
     render_intelligence_report,
     render_report_table,
 )
+from quenvir import __version__
 
 app = typer.Typer(help="Self-hosted, in-VPC cloud cost optimizer.")
 console = Console()
+
+
+@app.command()
+def version() -> None:
+    """Print the installed Quenvir version."""
+    console.print(f"quenvir {__version__}")
+
+
+def _show_aws_error(error: AWSCollectionError) -> None:
+    console.print(f"AWS collection failed: {error}", style="bold red")
 
 
 @app.command()
@@ -40,9 +52,13 @@ def audit(
     if provider != "aws":
         console.print(f"Error: provider '{provider}' is not supported yet; currently only 'aws' is available.", style="bold red")
         raise typer.Exit(code=1)
-    findings = AWSCollector(
-        region=region, cpu_threshold=cpu_threshold, lookback_days=lookback_days, mock=mock
-    ).collect()
+    try:
+        findings = AWSCollector(
+            region=region, cpu_threshold=cpu_threshold, lookback_days=lookback_days, mock=mock
+        ).collect()
+    except AWSCollectionError as exc:
+        _show_aws_error(exc)
+        raise typer.Exit(code=1) from None
     report = build_report(findings, CloudProvider.AWS, region)
     render_report_table(report, console)
     if output is not None:
@@ -66,8 +82,12 @@ def analyze(
             style="bold red",
         )
         raise typer.Exit(code=1)
-    collector = AWSCollector(region=region, lookback_days=14, mock=mock)
-    instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    try:
+        collector = AWSCollector(region=region, lookback_days=14, mock=mock)
+        instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    except AWSCollectionError as exc:
+        _show_aws_error(exc)
+        raise typer.Exit(code=1) from None
     if len(daily_costs) < 3:
         console.print(
             "At least 3 daily Cost Explorer data points are needed for forecasting. "
@@ -99,6 +119,7 @@ def full_report(
     region: str = typer.Option("us-east-1", help="AWS region to audit and analyze."),
     mock: bool = typer.Option(False, help="Use deterministic sample data without AWS calls."),
     output: Path | None = typer.Option(None, help="Optional combined JSON output path."),
+    markdown: Path | None = typer.Option(None, help="Optional executive Markdown output path."),
 ) -> None:
     """Run the resource audit and cost intelligence analysis together."""
     if provider != "aws":
@@ -108,9 +129,13 @@ def full_report(
         )
         raise typer.Exit(code=1)
 
-    collector = AWSCollector(region=region, mock=mock)
-    audit_report = build_report(collector.collect(), CloudProvider.AWS, region)
-    instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    try:
+        collector = AWSCollector(region=region, mock=mock)
+        audit_report = build_report(collector.collect(), CloudProvider.AWS, region)
+        instance_metrics, daily_costs, date_labels, workloads = collector.collect_metrics()
+    except AWSCollectionError as exc:
+        _show_aws_error(exc)
+        raise typer.Exit(code=1) from None
     if len(daily_costs) < 3:
         console.print(
             "At least 3 daily Cost Explorer data points are needed for forecasting. "
@@ -145,6 +170,9 @@ def full_report(
         }
         output.write_text(json.dumps(combined, indent=2), encoding="utf-8")
         console.print(f"Combined report written to {output}")
+    if markdown is not None:
+        export_report_markdown(audit_report, intelligence_report, markdown)
+        console.print(f"Executive Markdown report written to {markdown}")
 
 
 if __name__ == "__main__":
